@@ -414,6 +414,8 @@ ul.shop li.sect { font-family: var(--mono); font-size: 11px; letter-spacing: .1e
   .notes { background: none; border-left: 2px solid #000; }
   .print-foot { display: block !important; margin-top: 18px; padding-top: 8px; border-top: 1px solid #000; font-family: var(--mono); font-size: 10px; color: #444; }
 }
+.scale.batch button { width: auto; padding: 0 9px; font-family: var(--mono); font-size: 13px; }
+.scale.batch button[aria-pressed="true"] { background: var(--accent); color: #fff7ec; border-color: var(--accent); }
 .print-foot { display: none; }
 .foot { margin-top: 36px; padding-top: 14px; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--muted); font-family: var(--mono); align-items: center; }
 .foot button, .foot a { border: 0; background: none; color: var(--muted); font: inherit; padding: 0; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
@@ -1007,7 +1009,7 @@ import * as F from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestor
       if (r?.thumb) state.store.getPhoto(id).then((full) => { if (full && state.currentId === id) { state.fullPhoto = full; const h = $("#hero"); if (h) h.src = full; } }).catch(() => {});
     }
   }
-  function factorFor(r) { const base = parseFloat(r.servings) || 0; return base && state.servings ? state.servings / base : 1; }
+  function factorFor(r) { const base = parseFloat(r.servings) || 0; if (!base) return state.servings || 1; return state.servings ? state.servings / base : 1; }
 
   async function renderDetail() {
     const r = current() || state.trash.find((x) => x.id === state.currentId);
@@ -1069,7 +1071,7 @@ import * as F from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestor
             ${(r.equipment || []).length ? `<div class="equip"><p class="sec-title"><span>Equipment</span></p><ul class="equip-list">${r.equipment.map((e) => `<li>${esc(e)}</li>`).join("")}</ul></div>` : ""}
             <p class="sec-title"><span>Ingredients</span>
               <span class="ing-tools">
-                ${base ? `<span class="scale"><span class="lab">Serves</span><button id="less" aria-label="Fewer servings">−</button><input id="serv" inputmode="decimal" value="${esc(fmtQty(servingsNow))}" aria-label="Servings"><button id="more" aria-label="More servings">+</button></span>` : ""}
+                ${base ? `<span class="scale"><span class="lab">Serves</span><button id="less" aria-label="Fewer servings">−</button><input id="serv" inputmode="decimal" value="${esc(fmtQty(servingsNow))}" aria-label="Servings"><button id="more" aria-label="More servings">+</button></span>` : `<span class="scale batch"><span class="lab">Batch</span>${[.5, 1, 2, 3].map((f) => `<button data-batch="${f}" aria-pressed="${factor === f}">${f === .5 ? "½" : f}×</button>`).join("")}</span>`}
                 <span class="seg" id="units"><button data-u="us" aria-pressed="${state.units === "us"}">US</button><button data-u="metric" aria-pressed="${state.units === "metric"}">Metric</button></span>
               </span>
             </p>
@@ -1098,6 +1100,7 @@ import * as F from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestor
     if (less) less.onclick = () => setServ(Math.max(.5, servingsNow - 1));
     if (more) more.onclick = () => setServ(servingsNow + 1);
     if (serv) serv.onchange = () => { const p = parseQty(serv.value + " x"); setServ(p ? p.a : parseFloat(serv.value)); };
+    main.querySelectorAll("[data-batch]").forEach((b) => b.onclick = () => { state.servings = +b.dataset.batch; renderDetail(); });
     $("#units").onclick = (e) => { const b = e.target.closest("[data-u]"); if (b) { state.units = b.dataset.u; ls.set("tavola-units", state.units); renderDetail(); } };
     $("#inglist").onclick = (e) => {
       const sb = e.target.closest("[data-sub]"); if (sb) { e.stopPropagation(); return askSubstitute(r, +sb.dataset.sub, sb.closest("li")); }
