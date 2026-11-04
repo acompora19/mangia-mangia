@@ -285,6 +285,8 @@ ol.steps li::before { content: counter(step); font-family: var(--display); font-
 /* cook mode */
 .cook { position: fixed; inset: 0; z-index: 20; background: var(--surface); color: var(--fg); display: flex; flex-direction: column; padding: calc(16px + env(safe-area-inset-top, 0px)) 16px calc(16px + env(safe-area-inset-bottom, 0px)); }
 .cook-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; max-width: 760px; width: 100%; margin: 0 auto; }
+.cook-top .scale { flex: none; } .cook-top .scale .lab { font-family: var(--mono); font-size: 12px; color: var(--muted); margin-right: 4px; }
+@media (max-width: 720px) { .cook-top { flex-wrap: wrap; } .cook-top h3 { flex: 1 1 100%; } }
 .cook-top h3 { font-family: var(--display); font-weight: 600; font-size: 20px; margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cook-body { flex: 1; display: flex; flex-direction: column; justify-content: center; max-width: 760px; width: 100%; margin: 0 auto; min-height: 0; overflow: auto; }
 .cook-num { font-family: var(--mono); font-size: 13px; letter-spacing: .14em; text-transform: uppercase; color: var(--accent); margin: 0 0 14px; }
@@ -1227,15 +1229,17 @@ import * as F from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestor
   // ---------- cook mode ----------
   let wake = null;
   function openCook(r) {
-    const el = $("#cook"); let i = 0; const steps = r.steps || []; const lines = r.ingredients || []; const factor = factorFor(r);
+    const el = $("#cook"); let i = 0; const steps = r.steps || []; const lines = r.ingredients || []; let factor = factorFor(r); const base = parseFloat(r.servings) || 0;
     const { perStep, unmatched } = stepIngredients(r);
     const showAll = !perStep.some((s) => s.length);
     const draw = () => {
       const need = perStep[i] || []; const tms = timersIn(steps[i]);
       el.innerHTML = `<div class="cook">
-        <div class="cook-top"><h3>${esc(r.title)}</h3><button class="btn sm" id="cookclose">Done</button></div>
+        <div class="cook-top"><h3>${esc(r.title)}</h3>
+          ${base ? `<span class="scale"><span class="lab">Serves</span><button id="c-less" aria-label="Fewer servings">−</button><input id="c-serv" inputmode="decimal" value="${esc(fmtQty(state.servings || base))}" aria-label="Servings"><button id="c-more" aria-label="More servings">+</button></span>` : `<span class="scale batch"><span class="lab">Batch</span>${[.5, 1, 2, 3].map((f) => `<button data-cbatch="${f}" aria-pressed="${factor === f}">${f === .5 ? "½" : f}×</button>`).join("")}</span>`}
+          <button class="btn sm" id="cookclose">Done</button></div>
         <div class="cook-body">
-          <p class="cook-num">Step ${i + 1} of ${steps.length}${factor !== 1 ? ` · serves ${fmtQty(state.servings)}` : ""}${i === 0 ? ` <span class="cook-hint">· tap right side or swipe for next</span>` : ""}</p>
+          <p class="cook-num">Step ${i + 1} of ${steps.length}${factor !== 1 ? (base ? ` · serves ${fmtQty(state.servings)}` : ` · ${factor === .5 ? "half" : fmtQty(factor) + "×"} batch`) : ""}${i === 0 ? ` <span class="cook-hint">· tap right side or swipe for next</span>` : ""}</p>
           <p class="cook-step">${esc(steps[i])}</p>
           ${tms.length ? `<div class="cook-timers">${tms.map((t, k) => `<button data-timer="${k}">⏱ ${esc(t.label)}</button>`).join("")}</div>` : ""}
           ${need.length ? `<div class="cook-ings"><p class="sec-title"><span>You'll need</span></p><ul>${need.map((k) => `<li>${esc(scaledLine(lines[k], factor))}</li>`).join("")}</ul></div>` : ""}
@@ -1246,11 +1250,16 @@ import * as F from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestor
         <div class="cook-nav"><button class="btn" id="prev" ${i === 0 ? "disabled" : ""}>← Back</button><button class="btn primary" id="next">${i === steps.length - 1 ? "Finished" : "Next →"}</button></div>
       </div>`;
       $("#cookclose").onclick = close; $("#prev").onclick = () => { i--; draw(); };
+      const setServ = (n) => { if (isFinite(n) && n > 0) { state.servings = Math.round(n * 4) / 4; factor = factorFor(r); draw(); } };
+      const cl = $("#c-less"), cm = $("#c-more"), cs = $("#c-serv"); const now = state.servings || base;
+      if (cl) cl.onclick = () => setServ(Math.max(.5, now - 1)); if (cm) cm.onclick = () => setServ(now + 1);
+      if (cs) cs.onchange = () => { const p = parseQty(cs.value + " x"); setServ(p ? p.a : parseFloat(cs.value)); };
+      el.querySelectorAll("[data-cbatch]").forEach((b) => b.onclick = () => { state.servings = +b.dataset.cbatch; factor = factorFor(r); draw(); });
       $("#next").onclick = () => { if (i === steps.length - 1) close(); else { i++; draw(); } };
       el.querySelectorAll("[data-timer]").forEach((b) => b.onclick = () => { const t = tms[+b.dataset.timer]; addTimer(`${r.title.slice(0, 18)}${r.title.length > 18 ? "…" : ""} · step ${i + 1}: ${t.label}`, t.secs); });
     };
     const onKey = (e) => { if (e.key === "Escape") close(); if (e.key === "ArrowRight") $("#next")?.click(); if (e.key === "ArrowLeft") $("#prev")?.click(); };
-    const close = () => { el.hidden = true; el.innerHTML = ""; document.removeEventListener("keydown", onKey); if (wake) { wake.release().catch(() => {}); wake = null; } };
+    const close = () => { el.hidden = true; el.innerHTML = ""; document.removeEventListener("keydown", onKey); if (wake) { wake.release().catch(() => {}); wake = null; } if (state.view === "detail") renderDetail(); };
     el.hidden = false; draw(); document.addEventListener("keydown", onKey);
     let tx = null, ty = null;
     el.addEventListener("touchstart", (e) => { tx = e.touches[0].clientX; ty = e.touches[0].clientY; }, { passive: true });
